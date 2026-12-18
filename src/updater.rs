@@ -46,7 +46,7 @@ struct Asset {
 }
 
 fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(300))).build().into()
+    crate::oauth::http_agent(Duration::from_secs(300), true)
 }
 
 fn get(url: &str) -> Result<ureq::http::Response<ureq::Body>> {
@@ -173,5 +173,17 @@ mod tests {
     fn assinatura_errada_e_recusada() {
         let bad = "00".repeat(64);
         assert!(verify("1.0.0", b"exe", &bad).is_err());
+    }
+}
+
+#[cfg(test)]
+mod net_tests {
+    #[test]
+    #[ignore]
+    fn consulta_github() {
+        let mut resp = super::get(&format!("https://api.github.com/repos/{}/releases/latest", super::REPO)).unwrap();
+        let rel: super::Release = resp.body_mut().read_json().unwrap();
+        println!("tag={} assets={}", rel.tag_name, rel.assets.len());
+        println!("check={:?}", super::check().map(|u| u.map(|u| u.version)));
     }
 }

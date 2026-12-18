@@ -1,6 +1,6 @@
 [package]
 name = "peter-mail"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 default-run = "peter-mail"
 description = "Cliente de e-mail nativo e leve (IMAP/SMTP) com credenciais criptografadas"

@@ -92,12 +92,19 @@ fn dec(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn agent() -> ureq::Agent {
+/// TLS nativo do Windows (SChannel) com os certificados do sistema.
+pub fn http_agent(timeout: Duration, status_as_error: bool) -> ureq::Agent {
+    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
     ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_global(Some(Duration::from_secs(30)))
+        .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build())
+        .http_status_as_error(status_as_error)
+        .timeout_global(Some(timeout))
         .build()
         .into()
+}
+
+fn agent() -> ureq::Agent {
+    http_agent(Duration::from_secs(30), false)
 }
 
 fn post_token(url: &str, form: &[(&str, &str)]) -> Result<TokenResponse> {
