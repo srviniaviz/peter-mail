@@ -164,7 +164,8 @@ mod tests {
     fn assinatura_real() {
         let exe = std::fs::read(std::env::var("PM_TEST_FILE").unwrap()).unwrap();
         let sig = std::fs::read_to_string(std::env::var("PM_TEST_SIG").unwrap()).unwrap();
-        verify("9.9.9", &exe, &sig).unwrap();
+        let v = std::env::var("PM_TEST_VERSION").unwrap_or_else(|_| "9.9.9".into());
+        verify(&v, &exe, &sig).unwrap();
         assert!(verify("9.9.8", &exe, &sig).is_err(), "assinatura não pode valer para outra versão");
     }
 
