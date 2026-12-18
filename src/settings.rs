@@ -27,6 +27,8 @@ pub struct Settings {
     /// Carregar imagens remotas automaticamente (rastreadores!).
     pub remote_images: bool,
     pub start_with_windows: bool,
+    /// Baixa e instala atualizações sozinho (vale no próximo início).
+    pub auto_update: bool,
     /// Credenciais do app OAuth (cadastradas pelo usuário no Google Cloud / Azure).
     pub google_client_id: String,
     /// Guardado no Gerenciador de Credenciais do Windows, nunca no settings.json.
@@ -50,6 +52,7 @@ impl Default for Settings {
             show_html: true,
             remote_images: false,
             start_with_windows: false,
+            auto_update: true,
             google_client_id: String::new(),
             google_client_secret: String::new(),
             ms_client_id: String::new(),

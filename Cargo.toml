@@ -2,6 +2,7 @@
 name = "peter-mail"
 version = "0.1.0"
 edition = "2021"
+default-run = "peter-mail"
 description = "Cliente de e-mail nativo e leve (IMAP/SMTP) com credenciais criptografadas"
 
 [dependencies]
@@ -30,6 +31,7 @@ ureq = { version = "3", default-features = false, features = ["native-tls", "jso
 opener = "0.9.0"
 winreg = "0.56.0"
 sha2 = "0.10"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
 
 [profile.release]
 opt-level = 3

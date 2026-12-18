@@ -8,6 +8,7 @@ mod settings;
 mod store;
 mod theme;
 mod ui;
+mod updater;
 mod utf7;
 mod vault;
 mod web;
@@ -16,6 +17,7 @@ mod worker;
 use eframe::egui;
 
 fn main() -> eframe::Result<()> {
+    updater::cleanup();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Peter Mail")

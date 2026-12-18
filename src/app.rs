@@ -410,6 +410,9 @@ pub enum Action {
     ToggleText,
     EditDraft,
     OAuthLogin(&'static str),
+    CheckUpdate,
+    InstallUpdate,
+    RestartForUpdate,
     Move(i32),
     Refresh,
     NewCompose,
@@ -485,8 +488,26 @@ enum RemoveOp {
     MoveTo(String),
 }
 
+#[derive(Clone, PartialEq)]
+pub enum UpdState {
+    Idle,
+    Checking,
+    UpToDate,
+    Available(crate::updater::UpdateInfo),
+    Downloading(String),
+    Ready(String),
+    Failed(String),
+}
+
+impl PartialEq for crate::updater::UpdateInfo {
+    fn eq(&self, o: &Self) -> bool {
+        self.version == o.version
+    }
+}
+
 pub struct MailApp {
     pub ctx: egui::Context,
+    pub update: UpdState,
     pub vault: Vault,
     pub key: CacheKey,
     pub accounts: Vec<Account>,
@@ -548,6 +569,7 @@ impl MailApp {
         let cfg = SyncCfg::new(settings.poll_minutes, settings.prefetch_previews, settings.push);
 
         let mut app = Self {
+            update: UpdState::Idle,
             ctx: ctx.clone(),
             vault,
             key,
@@ -600,6 +622,21 @@ impl MailApp {
             app.screen = Screen::Account(Box::new(AccountForm::new()));
         }
         app.reload_messages();
+        // verificação de atualizações: logo após abrir e a cada 6 horas
+        {
+            let (tx, ctx) = (app.ev_tx.clone(), ctx.clone());
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(8));
+                loop {
+                    let result = crate::updater::check().map_err(|e| format!("{e:#}"));
+                    if tx.send(Event::UpdateChecked { manual: false, result }).is_err() {
+                        return;
+                    }
+                    ctx.request_repaint();
+                    std::thread::sleep(Duration::from_secs(6 * 3600));
+                }
+            });
+        }
         Ok(app)
     }
 
@@ -902,6 +939,33 @@ impl MailApp {
                         }
                     }
                 }
+                Event::UpdateChecked { manual, result } => {
+                    if matches!(self.update, UpdState::Downloading(_) | UpdState::Ready(_)) {
+                        continue;
+                    }
+                    match result {
+                        Ok(Some(info)) => {
+                            let auto = self.settings.auto_update;
+                            self.update = UpdState::Available(info);
+                            if auto {
+                                self.apply(Action::InstallUpdate);
+                            }
+                        }
+                        Ok(None) => self.update = UpdState::UpToDate,
+                        // falha silenciosa na verificação automática (ex.: sem internet)
+                        Err(e) => self.update = if manual { UpdState::Failed(e) } else { UpdState::Idle },
+                    }
+                }
+                Event::UpdateInstalled(r) => {
+                    let v = match &self.update {
+                        UpdState::Downloading(v) => v.clone(),
+                        _ => String::new(),
+                    };
+                    self.update = match r {
+                        Ok(()) => UpdState::Ready(v),
+                        Err(e) => UpdState::Failed(e),
+                    };
+                }
                 Event::TestResult { nonce, result } => {
                     let mut save = false;
                     if let Screen::Account(f) = &mut self.screen {
@@ -1117,6 +1181,36 @@ impl MailApp {
                 }
             }
             Action::OAuthLogin(provider) => self.oauth_login(provider),
+            Action::CheckUpdate => {
+                self.update = UpdState::Checking;
+                let (tx, ctx) = (self.ev_tx.clone(), self.ctx.clone());
+                std::thread::spawn(move || {
+                    let result = crate::updater::check().map_err(|e| format!("{e:#}"));
+                    let _ = tx.send(Event::UpdateChecked { manual: true, result });
+                    ctx.request_repaint();
+                });
+            }
+            Action::InstallUpdate => {
+                let UpdState::Available(info) = self.update.clone() else { return };
+                self.update = UpdState::Downloading(info.version.clone());
+                let (tx, ctx) = (self.ev_tx.clone(), self.ctx.clone());
+                std::thread::spawn(move || {
+                    let r = crate::updater::install(&info).map_err(|e| format!("{e:#}"));
+                    let _ = tx.send(Event::UpdateInstalled(r));
+                    ctx.request_repaint();
+                });
+            }
+            Action::RestartForUpdate => {
+                // rascunhos abertos vão para o servidor antes de reiniciar
+                for c in self.composes.iter_mut() {
+                    c.close = Some(true);
+                }
+                self.close_composes();
+                match crate::updater::restart() {
+                    Ok(()) => self.ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                    Err(e) => self.toast(format!("Não foi possível reiniciar: {e}")),
+                }
+            }
             Action::SettingsChanged => {
                 self.settings.save();
                 self.cfg.poll_secs.store(self.settings.poll_minutes as u64 * 60, Ordering::Relaxed);

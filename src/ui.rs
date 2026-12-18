@@ -3,7 +3,7 @@
 
 use crate::account::Security;
 use crate::app::{
-    full_date, human_size, is_special_role, list_time, Action, MailApp, Row, Screen, Sel, Tab, View, MANUAL, PROVIDERS, ROLES,
+    full_date, human_size, is_special_role, list_time, Action, MailApp, Row, Screen, Sel, Tab, UpdState, View, MANUAL, PROVIDERS, ROLES,
 };
 use crate::settings::ThemeChoice;
 use crate::store::{Contact, MsgSummary};
@@ -17,9 +17,18 @@ use std::time::Duration;
 
 const HDR_H: f32 = 32.0;
 const MSG_H: f32 = 78.0;
-const SETTINGS_SECTIONS: [&str; 8] =
-    ["Contas", "Sincronização", "Notificações", "Leitura", "Aparência", "Assinatura", "Login moderno (OAuth)", "Atalhos de teclado"];
-pub const SEC_SHORTCUTS: usize = 7;
+const SETTINGS_SECTIONS: [&str; 9] = [
+    "Contas",
+    "Sincronização",
+    "Notificações",
+    "Leitura",
+    "Aparência",
+    "Assinatura",
+    "Login moderno (OAuth)",
+    "Atualizações",
+    "Atalhos de teclado",
+];
+pub const SEC_SHORTCUTS: usize = 8;
 const SHORTCUTS: [(&str, &str); 17] = [
     ("C", "Escrever nova mensagem"),
     ("R", "Responder"),
@@ -314,6 +323,25 @@ impl MailApp {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if theme::link_button(ui, "? atalhos", mono(11.0), p.ink2, p.ink).clicked() {
                             act.push(Action::OpenSettings(Some(SEC_SHORTCUTS)));
+                        }
+                        match &self.update {
+                            UpdState::Available(u) => {
+                                if theme::link_button(ui, &format!("Versão {} disponível · Atualizar", u.version), mono(11.0), p.acc, p.ink)
+                                    .on_hover_text(if u.notes.is_empty() { "Sem notas desta versão" } else { u.notes.as_str() })
+                                    .clicked()
+                                {
+                                    act.push(Action::InstallUpdate);
+                                }
+                            }
+                            UpdState::Downloading(v) => {
+                                ui.label(text(mono(11.0), format!("Baixando atualização {v}…"), p.ink2));
+                            }
+                            UpdState::Ready(v) => {
+                                if theme::link_button(ui, &format!("Versão {v} pronta · Reiniciar"), mono(11.0), p.acc, p.ink).clicked() {
+                                    act.push(Action::RestartForUpdate);
+                                }
+                            }
+                            _ => {}
                         }
                     });
                 });
@@ -1419,8 +1447,50 @@ impl MailApp {
                     changed |= theme::field(ui, &p, &mut s.ms_client_id, "00000000-0000-0000-0000-000000000000", false, w, true).changed();
                     ui.add_space(36.0);
 
+                    // Atualizações
+                    header(ui, 7, "Atualizações", None);
+                    setting_row(ui, "Atualizar automaticamente", "Baixa versões novas do GitHub em segundo plano; valem no próximo início", &mut |ui| {
+                        changed |= theme::toggle(ui, &p, &mut s.auto_update).clicked();
+                    });
+                    ui.add_space(14.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 14.0;
+                        ui.label(text(mono(12.0), format!("Versão instalada: {}", crate::updater::VERSION), p.ink2));
+                        let (msg, color) = match &self.update {
+                            UpdState::Idle => (String::new(), p.ink2),
+                            UpdState::Checking => ("Procurando…".into(), p.ink2),
+                            UpdState::UpToDate => ("Você está na versão mais recente".into(), p.ok),
+                            UpdState::Available(u) => (format!("Versão {} disponível", u.version), p.acc),
+                            UpdState::Downloading(v) => (format!("Baixando {v}…"), p.ink2),
+                            UpdState::Ready(v) => (format!("Versão {v} instalada — reinicie para usar"), p.ok),
+                            UpdState::Failed(e) => (format!("Erro: {}", e.chars().take(90).collect::<String>()), p.danger),
+                        };
+                        ui.label(text(mono(12.0), msg, color));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| match &self.update {
+                            UpdState::Available(_) => {
+                                if theme::solid_button(ui, "Atualizar", "", p.acc, Color32::WHITE, Color32::WHITE, 32.0, true).clicked() {
+                                    act.push(Action::InstallUpdate);
+                                }
+                            }
+                            UpdState::Ready(_) => {
+                                if theme::solid_button(ui, "Reiniciar agora", "", p.acc, Color32::WHITE, Color32::WHITE, 32.0, true).clicked() {
+                                    act.push(Action::RestartForUpdate);
+                                }
+                            }
+                            UpdState::Checking | UpdState::Downloading(_) => {
+                                ui.spinner();
+                            }
+                            _ => {
+                                if theme::outline_button(ui, &p, "Procurar agora", p.ink, 32.0).clicked() {
+                                    act.push(Action::CheckUpdate);
+                                }
+                            }
+                        });
+                    });
+                    ui.add_space(36.0);
+
                     // Atalhos
-                    header(ui, 7, "Atalhos de teclado", None);
+                    header(ui, 8, "Atalhos de teclado", None);
                     for (k, d) in SHORTCUTS {
                         ui.horizontal(|ui| {
                             ui.set_min_height(40.0);

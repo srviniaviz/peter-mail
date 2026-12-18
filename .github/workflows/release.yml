@@ -1,0 +1,56 @@
+name: Release
+
+# Publica uma versão nova ao enviar uma tag vX.Y.Z (igual à versão do Cargo.toml):
+#   git tag v0.2.0 && git push origin v0.2.0
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Conferir versão
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($tag -ne $ver) { throw "A tag v$tag não bate com a versão do Cargo.toml ($ver)" }
+
+      - name: Testes
+        run: cargo test
+
+      - name: Build
+        run: cargo build --release
+
+      - name: Assinar
+        shell: pwsh
+        env:
+          PETERMAIL_SIGNING_KEY: ${{ secrets.PETERMAIL_SIGNING_KEY }}
+        run: |
+          if (-not $env:PETERMAIL_SIGNING_KEY) { throw "Segredo PETERMAIL_SIGNING_KEY não configurado" }
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item target/release/peter-mail.exe dist/
+          $sig = & target/release/sign-release.exe sign dist/peter-mail.exe "${{ github.ref_name }}"
+          if ($LASTEXITCODE -ne 0) { throw "falha ao assinar" }
+          Set-Content -Path dist/peter-mail.exe.sig -Value $sig -NoNewline
+          Copy-Item install.ps1 dist/
+          Compress-Archive -Path dist/peter-mail.exe, dist/install.ps1 -DestinationPath "dist/PeterMail-${{ github.ref_name }}-windows-x64.zip"
+          Get-FileHash dist/peter-mail.exe, "dist/PeterMail-${{ github.ref_name }}-windows-x64.zip" -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content dist/SHA256SUMS.txt
+
+      - name: Publicar release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" `
+            dist/peter-mail.exe dist/peter-mail.exe.sig dist/SHA256SUMS.txt "dist/PeterMail-${{ github.ref_name }}-windows-x64.zip" `
+            --title "Peter Mail ${{ github.ref_name }}" --generate-notes

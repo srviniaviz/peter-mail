@@ -115,6 +115,8 @@ pub enum Event {
     TokenRotated { account: String, refresh_token: String },
     TestResult { nonce: u64, result: Result<String, String> },
     OAuthDone { nonce: u64, result: Result<Box<oauth::LoginResult>, String> },
+    UpdateChecked { manual: bool, result: Result<Option<crate::updater::UpdateInfo>, String> },
+    UpdateInstalled(Result<(), String>),
 }
 
 #[derive(Clone)]
