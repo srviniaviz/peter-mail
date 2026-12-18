@@ -10,13 +10,12 @@ Cliente de e-mail nativo para Windows, escrito em Rust: leve, rápido e com tudo
 
 ## Instalar
 
-Baixe o `.zip` da [última release](https://github.com/srviniaviz/peter-mail/releases/latest), extraia e rode:
+Baixe o **`PeterMail-vX.Y.Z-x64.msi`** da [última release](https://github.com/srviniaviz/peter-mail/releases/latest) e abra.
+Ele instala só para o seu usuário (sem pedir administrador), em `%LOCALAPPDATA%\Programs\PeterMail`, com atalhos no menu Iniciar e na área de trabalho. Para remover: Configurações do Windows → Aplicativos.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File install.ps1
-```
+Sem MSI: baixe o `.zip`, extraia e rode `powershell -ExecutionPolicy Bypass -File install.ps1`.
 
-Isso instala em `%LOCALAPPDATA%\Programs\PeterMail` (sem precisar de administrador) e cria atalhos. Para remover: `install.ps1 -Uninstall`.
+Depois de instalado, o app se atualiza sozinho.
 
 ## Compilar
 

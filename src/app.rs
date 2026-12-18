@@ -73,6 +73,15 @@ pub fn human_size(n: usize) -> String {
     }
 }
 
+/// O atalho criado pelo instalador MSI existe (com o AppUserModelID do app)?
+#[cfg(windows)]
+fn installed_by_msi() -> bool {
+    winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+        .open_subkey("Software\\PeterMail")
+        .and_then(|k| k.get_value::<u32, _>("StartMenuShortcut"))
+        .is_ok_and(|v| v == 1)
+}
+
 fn extract_addr(s: &str) -> String {
     match (s.rfind('<'), s.rfind('>')) {
         (Some(a), Some(b)) if a < b => s[a + 1..b].trim().to_string(),
@@ -912,7 +921,14 @@ impl MailApp {
                         let title = if count == 1 { format!("{from} · {acc}") } else { format!("{count} novas mensagens · {acc}") };
                         let body = if subject.is_empty() { "(sem assunto)".to_string() } else { subject };
                         std::thread::spawn(move || {
-                            let _ = notify_rust::Notification::new().appname("Peter Mail").summary(&title).body(&body).show();
+                            let mut n = notify_rust::Notification::new();
+                            n.appname("Peter Mail").summary(&title).body(&body);
+                            // instalado pelo MSI: o atalho do menu Iniciar registra a identidade do app
+                            #[cfg(windows)]
+                            if installed_by_msi() {
+                                n.app_id("PeterMail.PeterMail");
+                            }
+                            let _ = n.show();
                         });
                         self.ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
                     }

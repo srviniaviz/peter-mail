@@ -1,0 +1,59 @@
+<!--
+  Instalador MSI do Peter Mail (WiX v5).
+  Instala por usuário em %LOCALAPPDATA%\Programs\PeterMail, sem pedir administrador,
+  para que a atualização automática do app consiga trocar o executável.
+  Build: wix build packaging/PeterMail.wxs -d Version=0.1.1 -d Exe=... -d Assets=assets -o PeterMail.msi
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Peter Mail"
+           Manufacturer="Peter Mail"
+           Version="$(var.Version)"
+           UpgradeCode="6B7F3C1E-8A2D-4E5B-9C41-2F0D7A9E5B13"
+           Scope="perUser"
+           Language="1046"
+           Codepage="1252"
+           Compressed="yes">
+
+    <MajorUpgrade Schedule="afterInstallInitialize"
+                  AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="Uma versão mais nova do Peter Mail já está instalada." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="AppIcon" SourceFile="$(var.Assets)\icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/srviniaviz/peter-mail" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsDir" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="PeterMail" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Peter Mail">
+      <Component Id="AppExe" Directory="INSTALLFOLDER" Guid="3E1B2A64-5C7D-4F80-A9B2-71C6D0E4F935">
+        <RegistryValue Root="HKCU" Key="Software\PeterMail" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+        <File Id="PeterMailExe" Source="$(var.Exe)" Name="peter-mail.exe" />
+        <!-- sobra da atualização automática -->
+        <RemoveFile Id="RmOldExe" Name="peter-mail.old.exe" On="both" />
+        <RemoveFolder Id="RmInstallDir" Directory="INSTALLFOLDER" On="uninstall" />
+        <RemoveFolder Id="RmProgramsDir" Directory="ProgramsDir" On="uninstall" />
+      </Component>
+
+      <Component Id="StartMenuShortcut" Directory="ProgramMenuFolder" Guid="9A4C6E21-0B3F-4D57-8E19-C2A5F7B6D048">
+        <Shortcut Id="StartMenuLink" Name="Peter Mail" Description="Cliente de e-mail"
+                  Target="[INSTALLFOLDER]peter-mail.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon">
+          <!-- identidade do app: as notificações do Windows aparecem como "Peter Mail" -->
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="PeterMail.PeterMail" />
+        </Shortcut>
+        <RegistryValue Root="HKCU" Key="Software\PeterMail" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <Component Id="DesktopShortcut" Directory="DesktopFolder" Guid="D2F80B37-6E4A-4C19-B5D3-8A07E1C94F62">
+        <Shortcut Id="DesktopLink" Name="Peter Mail" Target="[INSTALLFOLDER]peter-mail.exe"
+                  WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
+        <RegistryValue Root="HKCU" Key="Software\PeterMail" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

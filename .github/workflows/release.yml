@@ -46,11 +46,22 @@ jobs:
           Get-FileHash dist/peter-mail.exe, "dist/PeterMail-${{ github.ref_name }}-windows-x64.zip" -Algorithm SHA256 |
             ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content dist/SHA256SUMS.txt
 
+      - name: Instalador MSI
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          $ver = "${{ github.ref_name }}".TrimStart('v')
+          wix build packaging/PeterMail.wxs -arch x64 -d Version=$ver -d Exe=dist/peter-mail.exe -d Assets=assets `
+            -o "dist/PeterMail-${{ github.ref_name }}-x64.msi"
+          if ($LASTEXITCODE -ne 0) { throw "falha ao gerar o MSI" }
+          Get-FileHash "dist/PeterMail-${{ github.ref_name }}-x64.msi" -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Add-Content dist/SHA256SUMS.txt
+
       - name: Publicar release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${{ github.ref_name }}" `
-            dist/peter-mail.exe dist/peter-mail.exe.sig dist/SHA256SUMS.txt "dist/PeterMail-${{ github.ref_name }}-windows-x64.zip" `
+            "dist/PeterMail-${{ github.ref_name }}-x64.msi" dist/peter-mail.exe dist/peter-mail.exe.sig dist/SHA256SUMS.txt "dist/PeterMail-${{ github.ref_name }}-windows-x64.zip" `
             --title "Peter Mail ${{ github.ref_name }}" --generate-notes
